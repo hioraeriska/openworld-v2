@@ -38,6 +38,7 @@ export function paintHud(ctx, canvas, state) {
     text(ctx, q.goal + prog + dist, W / 2, 72, 16.5, "#eaf4ea", "center", 400);
   }
   paintMinimap(ctx, W - 244, 14, 230, 196, state);
+  paintCompass(ctx, W, state);
   // Wallet + mode, bottom-right.
   panel(ctx, W - 300, H - 92, 286, 78);
   text(ctx, `◉ ${state.gold} gold   ◆ ${state.counters.pearls} pearls   ⚗ ${state.potions}`, W - 157, H - 58, 19, "#ffd76a", "center");
@@ -47,7 +48,7 @@ export function paintHud(ctx, canvas, state) {
   // Controls, bottom-left, two quiet lines.
   panel(ctx, 14, H - 92, 430, 78);
   text(ctx, "WASD move · Shift sprint · Space sword · F bow", 30, H - 58, 16.5, "#fff8e1", "left", 400);
-  text(ctx, "E talk / ride / sail · Q potion · M map · Wheel zoom · P pause", 30, H - 30, 16.5, "#fff8e1", "left", 400);
+  text(ctx, "E talk/ride/sail · Q potion · M map · J journal · P pause/settings", 30, H - 30, 16.5, "#fff8e1", "left", 400);
   if (state.toast && state.toastT > 0) {
     const w = Math.min(760, 60 + state.toast.length * 11);
     panel(ctx, W / 2 - w / 2, H - 168, w, 54, 27);
@@ -59,7 +60,10 @@ export function paintHud(ctx, canvas, state) {
     text(ctx, `“${state.dialog.line}”`, W / 2 - 398, H - 226, 19, "#fff8e1", "left", 400);
     text(ctx, "E to close", W / 2 + 398, H - 200, 15, "#b9cdbd", "right", 400);
   }
-  if (state.paused) overlay(ctx, canvas, "Paused", "P to resume · M for the map of Aurelia");
+  if (state.showJournal) paintJournal(ctx, canvas, state);
+  if (state.menu) paintMenu(ctx, canvas, state);
+  else if (state.paused) overlay(ctx, canvas, "Paused — Settings",
+    `P resume · M map · N sound ${state.muted ? "OFF" : "ON"} · V volume · G effects ${state.effects ? "ON" : "OFF"} · S save`);
   if (state.won) overlay(ctx, canvas, "👑 Crown of the Tide restored",
     `Aurelia is whole again · ${state.gold} gold · level ${state.level} · R to play again`);
   if (state.dead) overlay(ctx, canvas, "The tide takes you…", "R to wake at Tidehaven Harbour");
@@ -140,4 +144,55 @@ export function paintFullMap(ctx, canvas, state) {
   const q = QUESTS[state.quest];
   text(ctx, q ? `Quest ${state.quest + 1}/8 — ${q.title}: ${q.goal}   ·   M to close` : "M to close",
     W / 2, y + h + 42, 20, "#ffe9a8", "center", 400);
+}
+
+function paintCompass(ctx, W, state) {
+  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const face = state.player.face;
+  // Heading clockwise from north (screen y grows downward).
+  const head = Math.atan2(Math.cos(face), -Math.sin(face));
+  const pos = head / (Math.PI / 4);
+  panel(ctx, W / 2 - 190, 100, 380, 34, 17);
+  for (let i = -3; i <= 3; i++) {
+    const idx = ((Math.round(pos) + i) % 8 + 8) % 8;
+    const off = (Math.round(pos) + i - pos) * 52;
+    text(ctx, dirs[idx], W / 2 + off, 123, i === 0 ? 19 : 14,
+      i === 0 ? "#ffd76a" : "#b9cdbd", "center", 800);
+  }
+  if (state.questTarget) {
+    const dx = state.questTarget.x - state.player.x, dy = state.questTarget.y - state.player.y;
+    let rel = Math.atan2(dx, -dy) - head;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    const cx = W / 2 + Math.max(-170, Math.min(170, rel / (Math.PI / 4) * 52));
+    text(ctx, "◆", cx, 96, 18, "#ffcd40", "center", 900);
+  }
+}
+function paintMenu(ctx, canvas, state) {
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "rgba(8,22,34,0.58)"; ctx.fillRect(0, 0, W, H);
+  panel(ctx, W / 2 - 430, H / 2 - 250, 860, 500, 28);
+  text(ctx, "AURELIA", W / 2, H / 2 - 150, 92, "#ffd76a", "center", 900);
+  text(ctx, "Crown of the Tide — an open-world adventure", W / 2, H / 2 - 102, 25, "#eaf4ea", "center", 400);
+  text(ctx, "Ride Comet · sail the skiff · light the lighthouse · face the Crown Warden", W / 2, H / 2 - 58, 19, "#b9cdbd", "center", 400);
+  text(ctx, "▶  ENTER — New Game", W / 2, H / 2 + 22, 32, "#ffffff", "center", 800);
+  text(ctx, state.hasSave ? "▶  C — Continue saved game" : "C — Continue (no save yet)", W / 2, H / 2 + 76, 26,
+    state.hasSave ? "#ffe9a8" : "#8aa393", "center", 700);
+  text(ctx, "WASD move · Shift sprint · Space sword · F bow · E interact · M map · J journal", W / 2, H / 2 + 140, 18, "#d8e6da", "center", 400);
+  text(ctx, "8 quests · 10 landmarks · horse + boat · boss fight · day, dusk, rain", W / 2, H / 2 + 178, 18, "#d8e6da", "center", 400);
+}
+function paintJournal(ctx, canvas, state) {
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "rgba(10,20,28,0.62)"; ctx.fillRect(0, 0, W, H);
+  panel(ctx, W / 2 - 460, H / 2 - 300, 920, 600, 24);
+  text(ctx, "✦ QUEST JOURNAL & INVENTORY ✦", W / 2, H / 2 - 248, 34, "#ffd76a", "center");
+  QUESTS.forEach((q, i) => {
+    const done = i < state.quest, now = i === state.quest;
+    text(ctx, `${done ? "✓" : now ? "▶" : "·"} ${i + 1}. ${q.title} — ${q.goal}`, W / 2 - 420, H / 2 - 196 + i * 42, 21,
+      done ? "#8fd08a" : now ? "#ffffff" : "#9db3a4", "left", now ? 800 : 400);
+  });
+  const inv = `Gold ${state.gold} · Pearls ${state.counters.pearls}/6 · Potions ${state.potions}` +
+    `${state.hasKey ? " · Golden Key" : ""}${state.hasCrown ? " · Crown of the Tide" : ""} · Level ${state.level}`;
+  text(ctx, inv, W / 2, H / 2 + 196, 22, "#ffe9a8", "center");
+  text(ctx, "J to close · S save game · progress autosaves on quest complete", W / 2, H / 2 + 244, 18, "#b9cdbd", "center", 400);
 }

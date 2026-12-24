@@ -5,7 +5,7 @@ import { WORLD, QUESTS, NPCS, PEARLS, BRAZIERS, CHESTS, ENEMY_SPAWNS } from "./c
 import { scatterWorld, colliders, isWater } from "./world.js";
 import { paintWorld, view } from "./render.js";
 import { paintHud } from "./hud.js";
-import { wakeAudio, sfx } from "./audio.js";
+import { wakeAudio, sfx, setMuted, isMuted, cycleVolume } from "./audio.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -18,7 +18,8 @@ function freshState() {
   return {
     time: 0, quest: 0, gold: 40, potions: 2, level: 1, xp: 0,
     counters: { pearls: 0, wolves: 0, braziers: 0 },
-    mode: "foot", paused: false, showMap: false, won: false, dead: false,
+    mode: "foot", paused: false, showMap: false, showJournal: false, won: false, dead: false,
+    menu: !params.get("shot"), hasSave: false, muted: false, effects: true, weather: 0, night: 0,
     lighthouseLit: false, gateOpen: false, hasKey: false, hasCrown: false, dusk: 0,
     player: { x: 1040, y: 2240, hp: 100, maxHp: 100, stamina: 100, face: 0.4, moving: false, swing: 0, hue: "#2e6f8e" },
     horse: { x: 1210, y: 2300, moving: false },
@@ -37,11 +38,42 @@ function freshState() {
   };
 }
 let state = freshState();
+const SAVE_KEY = "aurelia-save-v1";
+function saveGame(silent) {
+  try {
+    const d = { quest: state.quest, gold: state.gold, potions: state.potions, level: state.level,
+      counters: state.counters, hasKey: state.hasKey, hasCrown: state.hasCrown,
+      lighthouseLit: state.lighthouseLit, gateOpen: state.gateOpen,
+      px: state.player.x, py: state.player.y, hp: state.player.hp, maxHp: state.player.maxHp,
+      pearls: state.pearls.map((x) => x.taken), braziers: state.braziers.map((x) => x.lit),
+      chests: state.chests.map((x) => x.open) };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(d)); state.hasSave = true;
+    if (!silent) toast("Game saved. Continue from the main menu with C.");
+  } catch { if (!silent) toast("Save unavailable in this browser."); }
+}
+function loadGame() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    if (!d) { toast("No saved game yet."); return false; }
+    const keepShot = state.shot; state = freshState(); state.shot = keepShot;
+    Object.assign(state, { quest: d.quest, gold: d.gold, potions: d.potions, level: d.level,
+      counters: d.counters, hasKey: d.hasKey, hasCrown: d.hasCrown,
+      lighthouseLit: d.lighthouseLit, gateOpen: d.gateOpen, menu: false, hasSave: true });
+    state.player.x = d.px; state.player.y = d.py; state.player.hp = d.hp; state.player.maxHp = d.maxHp;
+    d.pearls.forEach((t, i) => { if (state.pearls[i]) state.pearls[i].taken = t; });
+    d.braziers.forEach((t, i) => { if (state.braziers[i]) state.braziers[i].lit = t; });
+    d.chests.forEach((t, i) => { if (state.chests[i]) state.chests[i].open = t; });
+    view.x = state.player.x; view.y = state.player.y;
+    toast("Saved game loaded. The tide remembers you."); return true;
+  } catch { toast("Save data could not be read."); return false; }
+}
+try { state.hasSave = Boolean(localStorage.getItem(SAVE_KEY)); } catch { state.hasSave = false; }
 const keys = new Set();
 let lastGallop = 0;
 
 function toast(msg) { state.toast = msg; state.toastT = 4.2; status.textContent = msg; }
 function burst(x, y, color, n = 16, speed = 130) {
+  if (!state.effects) return;
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = speed * (0.35 + Math.random() * 0.85);
     state.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50,
@@ -63,6 +95,7 @@ function completeQuest(reward) {
   burst(state.player.x, state.player.y - 40, "#ffcd40", 36, 200);
   state.quest++;
   if (state.quest >= QUESTS.length) state.won = true;
+  saveGame(true);
 }
 function questTargetNow() {
   const q = QUESTS[state.quest];
@@ -187,7 +220,12 @@ function update(dt) {
   view.shake = Math.max(0, view.shake - dt * 26);
   const p = state.player;
   p.swing = Math.max(0, p.swing - dt);
-  if (state.paused || state.won || state.dead || state.shot) { updateFx(dt); return; }
+  // Living sky: slow day -> dusk -> night cycle, rain showers roll through.
+  const cycle = (state.time % 240) / 240;
+  state.night = Math.max(0, Math.sin(cycle * Math.PI * 2 - 1.2)) * 0.55;
+  state.dusk = Math.max(state.shot ? state.dusk : 0, Math.max(0, 1 - Math.abs(cycle - 0.62) * 9) * 0.8);
+  state.weather = Math.max(0, Math.sin(state.time / 47) - 0.55) * 2.2;
+  if (state.menu || state.paused || state.won || state.dead || state.shot || state.showJournal) { updateFx(dt); return; }
   let dx = 0, dy = 0;
   if (keys.has("a") || keys.has("arrowleft")) dx -= 1;
   if (keys.has("d") || keys.has("arrowright")) dx += 1;
@@ -313,19 +351,30 @@ window.addEventListener("keydown", (ev) => {
   if (k === " ") { swingSword(); return; }
   if (k === "e") { interact(); return; }
   if (k === "f") { shootBow(); return; }
+  if (state.menu) {
+    if (k === "enter") { state.menu = false; toast("Speak with Mara at Tidehaven Harbour."); }
+    else if (k === "c") loadGame();
+    return;
+  }
   if (k === "m") { state.showMap = !state.showMap; return; }
+  if (k === "j" || k === "i") { state.showJournal = !state.showJournal; return; }
+  if (k === "n") { state.muted = setMuted(!isMuted()); toast(state.muted ? "Sound off." : "Sound on."); return; }
+  if (k === "v") { toast(`Volume ${cycleVolume()}%.`); return; }
+  if (k === "g") { state.effects = !state.effects; toast(state.effects ? "Effects on." : "Effects off (performance mode)."); return; }
+  if (k === "s" && (state.paused || state.showJournal)) { saveGame(false); return; }
   if (k === "p") { state.paused = !state.paused; return; }
   if (k === "q" && state.potions > 0 && state.player.hp < state.player.maxHp) {
     state.potions--; state.player.hp = Math.min(state.player.maxHp, state.player.hp + 55);
     burst(state.player.x, state.player.y - 30, "#7ee08a", 22, 120);
     toast("Potion drunk — health restored."); sfx.pearl(); return;
   }
-  if (k === "r" && (state.won || state.dead)) { state = freshState(); view.zoom = 0.85; return; }
+  if (k === "r" && (state.won || state.dead)) { const hs = state.hasSave; state = freshState(); state.menu = false; state.hasSave = hs; view.zoom = 0.85; return; }
   keys.add(k === "shift" ? "shift" : k);
 });
 window.addEventListener("keyup", (ev) => keys.delete(ev.key.toLowerCase()));
 canvas.addEventListener("pointerdown", (ev) => {
   wakeAudio();
+  if (state.menu) { state.menu = false; toast("Speak with Mara at Tidehaven Harbour."); return; }
   const dx = ev.clientX - canvas.width / 2, dy = ev.clientY - canvas.height / 2;
   state.player.face = Math.atan2(dy, dx);
   swingSword();

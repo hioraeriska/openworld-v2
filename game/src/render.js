@@ -486,5 +486,20 @@ export function paintWorld(ctx, canvas, state, decor) {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (state.dusk > 0) { ctx.fillStyle = `rgba(255,140,60,${state.dusk * 0.16})`;
     ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  if (state.night > 0.02) { ctx.fillStyle = `rgba(10,18,52,${state.night * 0.42})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  if (state.weather > 0.03 && state.effects !== false) {
+    ctx.strokeStyle = `rgba(190,225,255,${0.25 + state.weather * 0.4})`; ctx.lineWidth = 2;
+    ctx.beginPath();
+    const drops = Math.floor(90 * state.weather);
+    for (let i = 0; i < drops; i++) {
+      const rx = ((i * 173 + state.time * 620) % (canvas.width + 120)) - 60;
+      const ry = ((i * 257 + state.time * 980) % (canvas.height + 80)) - 40;
+      ctx.moveTo(rx, ry); ctx.lineTo(rx - 7, ry + 22);
+    }
+    ctx.stroke();
+    ctx.fillStyle = `rgba(40,60,80,${state.weather * 0.14})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
 }
 export { isWater };

@@ -1,11 +1,14 @@
 // Synthesized sound: sea-and-meadow ambience, sword, bow, coin, quest chime.
 // No audio files, starts on first key press (browser autoplay rules).
-let ctx = null, master = null;
+let ctx = null, master = null, muted = false, volume = 0.16;
+export function setMuted(m){muted=m; if(master) master.gain.value=m?0:volume; return muted;}
+export function isMuted(){return muted;}
+export function cycleVolume(){volume=volume>=0.3?0.08:volume+0.08; if(master&&!muted)master.gain.value=volume; return Math.round(volume/0.32*100);}
 export function wakeAudio() {
   if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.16; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = muted ? 0 : volume; master.connect(ctx.destination);
     ambience();
   } catch { ctx = null; }
 }

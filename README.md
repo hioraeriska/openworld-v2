@@ -21,13 +21,17 @@ node serve.ts          # then open http://localhost:8080
 
 - **WASD / Arrows** move · **Shift** sprint / gallop · **Space / Click** sword · **F** bow
 - **E** talk / ride Comet / sail the skiff / open chests / light braziers
-- **Q** potion · **M** full map · **Wheel** zoom · **P** pause · **R** restart
+- **Enter** new game · **C** continue save · **Q** potion · **M** full map · **J** quest journal + inventory
+- **Wheel** zoom · **P** pause/settings · **N** mute · **V** volume · **G** effects on/off · **S** save · **R** restart
 
 Eight quests, nine named villagers with dialogue, a rideable horse and a
 sailable boat, wolf, crab and boss combat with health bars, XP and levels,
-gold, pearls and potions, treasure chests, a living minimap with landmarks
-and route, synthesized sound, and a win screen — no network, no libraries,
-plain Canvas.
+gold, pearls and potions, treasure chests, a main menu with new/continue,
+save/load with autosave on quest complete, a quest journal and inventory,
+a compass with quest marker, a living minimap and full parchment map with
+landmarks and route, a day-dusk-night cycle with rain showers, settings
+for sound, volume and effects, synthesized sound, pause, game-over and
+win screens — no network, no libraries, plain Canvas.
 
 ## Layout
 
