@@ -1,0 +1,6 @@
+[
+  { "name": "1-cover-harbour.jpg", "query": "?shot=cover&seed=1" },
+  { "name": "2-sail-lighthouse.jpg", "query": "?shot=sail&seed=1" },
+  { "name": "3-castle-warden.jpg", "query": "?shot=castle&seed=1" },
+  { "name": "4-full-map.jpg", "query": "?shot=map&seed=1" }
+]
